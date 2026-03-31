@@ -1,28 +1,56 @@
-import snarkjs from "snarkjs";
-import fs from "fs";
+const hre = require("hardhat");
 
-async function generateProof(score) {
-  const input = {
-    score: score,
-    threshold: 70
-  };
+async function main() {
+  console.log("Deploying ProofFi Protocol...\n");
 
-  const { proof, publicSignals } = await snarkjs.groth16.fullProve(
-    input,
-    "circuits/creditScore_js/creditScore.wasm",
-    "circuits/creditScore_final.zkey"
+  // Deploy Verifier
+  const Verifier = await hre.ethers.getContractFactory("Groth16Verifier");
+  const verifier = await Verifier.deploy();
+  await verifier.waitForDeployment();
+  console.log("Verifier deployed to:", await verifier.getAddress());
+
+  // Deploy CreditScore
+  const CreditScore = await hre.ethers.getContractFactory("CreditScore");
+  const creditScore = await CreditScore.deploy();
+  await creditScore.waitForDeployment();
+  console.log("CreditScore deployed to:", await creditScore.getAddress());
+
+  // Deploy ReputationNFT
+  const ReputationNFT = await hre.ethers.getContractFactory("ReputationNFT");
+  const reputationNFT = await ReputationNFT.deploy();
+  await reputationNFT.waitForDeployment();
+  console.log("ReputationNFT deployed to:", await reputationNFT.getAddress());
+
+  // Deploy InterestRateModel
+  const InterestRateModel = await hre.ethers.getContractFactory("InterestRateModel");
+  const interestRateModel = await InterestRateModel.deploy();
+  await interestRateModel.waitForDeployment();
+  console.log("InterestRateModel deployed to:", await interestRateModel.getAddress());
+
+  // Deploy Liquidator
+  const Liquidator = await hre.ethers.getContractFactory("Liquidator");
+  const liquidator = await Liquidator.deploy();
+  await liquidator.waitForDeployment();
+  console.log("Liquidator deployed to:", await liquidator.getAddress());
+
+  // Deploy LendingPool with all addresses
+  const LendingPool = await hre.ethers.getContractFactory("LendingPool");
+  const lendingPool = await LendingPool.deploy(
+    await creditScore.getAddress(),
+    await verifier.getAddress()
   );
+  await lendingPool.waitForDeployment();
+  console.log("LendingPool deployed to:", await lendingPool.getAddress());
 
-  console.log("Proof generated!");
-  console.log("Public signals:", publicSignals);
-
-  const calldata = await snarkjs.groth16.exportSolidityCallData(proof, publicSignals);
-  console.log("\nCalldata for smart contract:");
-  console.log(calldata);
-
-  fs.writeFileSync("circuits/proof.json", JSON.stringify({ proof, publicSignals }, null, 2));
-  console.log("\nProof saved to circuits/proof.json");
+  console.log("\n=== ProofFi Deployment Complete ===");
+  console.log({
+    verifier: await verifier.getAddress(),
+    creditScore: await creditScore.getAddress(),
+    reputationNFT: await reputationNFT.getAddress(),
+    interestRateModel: await interestRateModel.getAddress(),
+    liquidator: await liquidator.getAddress(),
+    lendingPool: await lendingPool.getAddress(),
+  });
 }
 
-// Test with score of 75 (should pass, >= 70)
-generateProof(75).catch(console.error);
+main().catch(console.error);
